@@ -216,6 +216,71 @@ def upload_file():
             mapped_df = pd.concat([mapped_df, new_invoice_lines], ignore_index=True)
 
 
+        # Handle Shipping column - create new rows for shipping values
+        if 'Shipping' in uploaded_df.columns:
+            # Find rows where Shipping column has values
+            shipping_rows = uploaded_df[uploaded_df['Shipping'].notna() & (uploaded_df['Shipping'] != '') & (uploaded_df['Shipping'] != 0)]
+            
+            if not shipping_rows.empty:
+                # Create a new dataframe to hold all rows in correct order
+                new_mapped_df = pd.DataFrame()
+                current_idx = 0
+                
+                for idx, row in shipping_rows.iterrows():
+                    # Get the corresponding mapped row
+                    if idx < len(mapped_df):
+                        # Add all rows from current position to the shipping row position
+                        if current_idx <= idx:
+                            new_mapped_df = pd.concat([new_mapped_df, mapped_df.iloc[current_idx:idx+1]], ignore_index=True)
+                            current_idx = idx + 1
+                        
+                        # Create shipping row
+                        mapped_row = mapped_df.iloc[idx].copy()
+                        
+                        # Update the description to show shipping
+                        if 'Description of Product or Service' in mapped_row.index:
+                            shipping_value = row['Shipping']
+                            mapped_row['Description of Product or Service'] = f"Shipping - {shipping_value}"
+                        
+                        # Set quantity to 1 for shipping
+                        if 'Quantity' in mapped_row.index:
+                            mapped_row['Quantity'] = 1
+                        
+                        # Set unit of measurement to E54-trip for shipping
+                        if 'Unit of Measurement' in mapped_row.index:
+                            mapped_row['Unit of Measurement'] = 'E54-trip'
+                        
+                        # Set InvoiceLine Discount Amount to 0 for shipping
+                        if 'InvoiceLine Discount Amount' in mapped_row.index:
+                            mapped_row['InvoiceLine Discount Amount'] = 0
+                        
+                        # Set unit price to shipping value
+                        if 'Unit Price' in mapped_row.index:
+                            mapped_row['Unit Price'] = row['Shipping']
+                        
+                        # Set subtotal to shipping value
+                        if 'Subtotal excluding taxes discounts & charges' in mapped_row.index:
+                            mapped_row['Subtotal excluding taxes discounts & charges'] = row['Shipping']
+                        
+                        # Set total amounts to shipping value
+                        if 'Total Excluding Tax on Line Level' in mapped_row.index:
+                            mapped_row['Total Excluding Tax on Line Level'] = row['Shipping']
+                        
+                        if 'Amount Exempted from Tax/Taxable Amount' in mapped_row.index:
+                            mapped_row['Amount Exempted from Tax/Taxable Amount'] = row['Shipping']
+                        
+                        # Add shipping row immediately after the original row
+                        new_mapped_df = pd.concat([new_mapped_df, pd.DataFrame([mapped_row])], ignore_index=True)
+                
+                # Add any remaining rows after the last shipping row
+                if current_idx < len(mapped_df):
+                    new_mapped_df = pd.concat([new_mapped_df, mapped_df.iloc[current_idx:]], ignore_index=True)
+                
+                # Replace the original dataframe with the new ordered one
+                if not new_mapped_df.empty:
+                    mapped_df = new_mapped_df
+
+
         # Remove all rows where Document Type is 'Expired' or 'Cancelled'
         mapped_df = mapped_df[~mapped_df['Document Type'].isin(['Expired', 'Cancelled'])]
 
